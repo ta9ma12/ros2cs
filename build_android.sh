@@ -97,8 +97,19 @@ lttngpy tf2_py tf2_ros_py examples_tf2_py
 test_rmw_implementation test_tracetools test_tracetools_launch test_tf2 ros2cs_tests ros2cs_examples
 geometry2 tf2 tf2_bullet tf2_eigen tf2_eigen_kdl tf2_geometry_msgs tf2_kdl tf2_ros tf2_sensor_msgs tf2_tools"
 
-# Android 15 and later devices can use 16 KB memory pages, which Google Play requires apps to support
-export LDFLAGS="-Wl,-z,max-page-size=16384"
+# Android 15 and later devices can use 16 KB memory pages, which Google Play requires apps to support.
+# The toolchain file of the NDK ignores LDFLAGS: its option for 16 KB pages (NDK r27 and later) is set
+# in a toolchain file that includes it, which the vendor packages pass on to the libraries they build
+NDK_MAJOR=$(sed -n 's/^Pkg\.Revision *= *\([0-9]*\).*/\1/p' "${ANDROID_NDK}/source.properties" 2>/dev/null)
+if [ -n "${NDK_MAJOR}" ] && [ "${NDK_MAJOR}" -lt 27 ]; then
+    echo "Warning: the libraries built with NDK r${NDK_MAJOR} do not support 16 KB memory pages, use NDK r27 or later."
+fi
+mkdir -p "${BUILD_BASE}"
+TOOLCHAIN_WRAPPER="${BUILD_BASE}/android_flexible_page_sizes.toolchain.cmake"
+cat > "${TOOLCHAIN_WRAPPER}" <<EOF
+set(ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES ON)
+include("${TOOLCHAIN_FILE}")
+EOF
 # pkg-config must only see libraries built for Android (libyaml_vendor looks up yaml-0.1 with it)
 export PKG_CONFIG_LIBDIR="${INSTALL_BASE}/lib/pkgconfig"
 
@@ -118,7 +129,7 @@ if ! colcon --log-base "${LOG_BASE}" build \
 -DCMAKE_BUILD_TYPE=Release \
 -DBUILD_TESTING=OFF \
 -DSTANDALONE_BUILD=OFF \
--DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN_FILE}" \
+-DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN_WRAPPER}" \
 -DANDROID_NDK="${ANDROID_NDK}" \
 -DCMAKE_ANDROID_NDK="${ANDROID_NDK}" \
 -DANDROID_ABI=${ANDROID_ABI} \
