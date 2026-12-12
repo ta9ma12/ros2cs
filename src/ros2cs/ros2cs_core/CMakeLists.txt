@@ -408,9 +408,14 @@ if(STANDALONE_BUILD)
   install_standalone_dependencies()
 
   if(WIN32)
+    if(ros2_distro STREQUAL "foxy" OR ros2_distro STREQUAL "galactic" OR ros2_distro STREQUAL "humble")
+      set(openssl_dlls libssl-1_1-x64.dll libcrypto-1_1-x64.dll)
+    else()
+      # From ROS 2 Jazzy on, the dependencies come from pixi (conda-forge), with OpenSSL 3
+      set(openssl_dlls libssl-3-x64.dll libcrypto-3-x64.dll)
+    endif()
     set(third_party_standalone_libs
-      libssl-1_1-x64.dll
-      libcrypto-1_1-x64.dll
+      ${openssl_dlls}
       msvcp140.dll
       vcruntime140.dll
       vcruntime140_1.dll
