@@ -5,3 +5,7 @@ install
 build
 log
 .idea/
+android/src
+install_android
+build_android
+log_android
