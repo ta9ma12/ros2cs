@@ -25,7 +25,18 @@ endmacro()
 macro(rosidl_generator_cs_get_typesupports TYPESUPPORT_IMPLS)
   set(TYPESUPPORT_IMPLS "")
   set(_typesupport_impls "")
-  call_for_each_rmw_implementation(accumulate_typesupports)
+  if(CMAKE_CROSSCOMPILING)
+    # A cross-compiled middleware is built in the same workspace, possibly after this package,
+    # so it can't be looked up here. Use the C typesupports of rmw_fastrtps_cpp, the middleware
+    # built for these targets (e.g. Android, see build_android.sh).
+    set(_typesupport_impls
+      "rosidl_typesupport_c"
+      "rosidl_typesupport_fastrtps_c"
+      "rosidl_typesupport_introspection_c"
+    )
+  else()
+    call_for_each_rmw_implementation(accumulate_typesupports)
+  endif()
 
   foreach(_typesupport_impl ${_typesupport_impls})
     list_append_unique(TYPESUPPORT_IMPLS ${_typesupport_impl})

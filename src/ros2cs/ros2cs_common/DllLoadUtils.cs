@@ -32,7 +32,8 @@ namespace ROS2
     MacOSX,
     WindowsDesktop,
     UWP,
-    Unknown
+    Unknown,
+    Android
   }
 
   public class DllLoadUtilsFactory {
@@ -60,6 +61,12 @@ namespace ROS2
     [DllImport ("libdl.dylib", EntryPoint = "dlclose")]
     private static extern int dlclose_macosx (IntPtr handle);
 
+    [DllImport ("libdl.so", EntryPoint = "dlopen")]
+    private static extern IntPtr dlopen_android (String fileName, int flags);
+
+    [DllImport ("libdl.so", EntryPoint = "dlclose")]
+    private static extern int dlclose_android (IntPtr handle);
+
     const int RTLD_NOW = 2;
 
     public static DllLoadUtils GetDllLoadUtils () {
@@ -72,6 +79,8 @@ namespace ROS2
           return new DllLoadUtilsWindowsDesktop ();
         case Platform.UWP:
           return new DllLoadUtilsUWP ();
+        case Platform.Android:
+          return new DllLoadUtilsAndroid ();
         case Platform.Unknown:
         default:
           throw new UnknownPlatformError ();
@@ -108,6 +117,16 @@ namespace ROS2
       }
     }
 
+    private static bool IsAndroid () {
+      try {
+        IntPtr ptr = dlopen_android ("libdl.so", RTLD_NOW);
+        dlclose_android (ptr);
+        return true;
+      } catch (TypeLoadException) {
+        return false;
+      }
+    }
+
     private static bool IsMacOSX () {
       try {
         IntPtr ptr = dlopen_macosx ("libdl.dylib", RTLD_NOW);
@@ -126,6 +145,12 @@ namespace ROS2
           else if (IsMacOSX())
           {
               return Platform.MacOSX;
+          }
+          // Android (bionic) has libdl.so but no libdl.so.2. Checking it after Unix keeps desktop
+          // Linux systems that also provide libdl.so detected as Unix.
+          else if (IsAndroid())
+          {
+              return Platform.Android;
           }
           else if (IsWindowsDesktop())
           {
@@ -357,6 +382,61 @@ namespace ROS2
         throw new UnsatisfiedLinkError (libraryName);
       }
       return ptr;
+    }
+  }
+
+  internal class DllLoadUtilsAndroid : DllLoadUtils {
+
+    [DllImport ("libdl.so", ExactSpelling = true)]
+    private static extern IntPtr dlopen (String fileName, int flags);
+
+    [DllImport ("libdl.so", ExactSpelling = true)]
+    private static extern IntPtr dlsym (IntPtr handle, String symbol);
+
+    [DllImport ("libdl.so", ExactSpelling = true)]
+    private static extern int dlclose (IntPtr handle);
+
+    [DllImport ("libdl.so", ExactSpelling = true)]
+    private static extern IntPtr dlerror ();
+
+    // RTLD_NOW of bionic is 2 on 64-bit and 0 on 32-bit
+    private static readonly int RTLD_NOW = IntPtr.Size == 8 ? 2 : 0;
+
+    public void FreeLibrary (IntPtr handle) {
+      dlclose (handle);
+    }
+
+    public IntPtr GetProcAddress (IntPtr dllHandle, string name) {
+      // clear previous errors if any
+      dlerror ();
+      var res = dlsym (dllHandle, name);
+      var errPtr = dlerror ();
+      if (errPtr != IntPtr.Zero) {
+        throw new Exception ("dlsym: " + Marshal.PtrToStringAnsi (errPtr));
+      }
+      return res;
+    }
+
+    // Native libraries are packed into the application, in a directory the dynamic linker searches
+    // for it, so they are loaded by file name. absolutePath stays empty unless they are elsewhere.
+    private IntPtr Load (string libraryFileName) {
+      string libraryPath = GlobalVariables.absolutePath + libraryFileName;
+      Ros2csLogger.GetInstance().LogDebug("Loading lib: " + libraryPath);
+      IntPtr ptr = dlopen (libraryPath, RTLD_NOW);
+      if (ptr == IntPtr.Zero) {
+        // The dlerror message names the library and the cause
+        throw new UnsatisfiedLinkError (Marshal.PtrToStringAnsi (dlerror ()) ?? libraryPath);
+      }
+      Ros2csLogger.GetInstance().LogDebug("Loaded library: " + libraryPath);
+      return ptr;
+    }
+
+    public IntPtr LoadLibrary (string fileName) {
+      return Load ("lib" + fileName + "_native.so");
+    }
+
+    public IntPtr LoadLibraryNoSuffix (string fileName) {
+      return Load ("lib" + fileName + ".so");
     }
   }
 }

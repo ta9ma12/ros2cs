@@ -1,0 +1,12 @@
+--- a/cmake/Modules/FindCSBuild.cmake
++++ b/cmake/Modules/FindCSBuild.cmake
+@@ -37,6 +37,9 @@
+ 
+ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+     set(DotNetCore_PLATFORM "linux")
++elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
++    # Assemblies do not depend on the platform, build them as for Linux
++    set(DotNetCore_PLATFORM "linux")
+ elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+     set(DotNetCore_PLATFORM "osx")
+ elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
