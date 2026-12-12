@@ -42,6 +42,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# With PSModulePath set, as in a PowerShell session or on GitHub runners, colcon sets up the build
+# environment with PowerShell, which leaves out the environment hooks of ament packages (PYTHONPATH
+# and AMENT_PREFIX_PATH) with ROS 2 Humble: the generators of ros2cs are then not found
+unset PSModulePath
 echo $MSG
 colcon build \
 --merge-install \

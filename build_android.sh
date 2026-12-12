@@ -102,6 +102,10 @@ export LDFLAGS="-Wl,-z,max-page-size=16384"
 # pkg-config must only see libraries built for Android (libyaml_vendor looks up yaml-0.1 with it)
 export PKG_CONFIG_LIBDIR="${INSTALL_BASE}/lib/pkgconfig"
 
+# With PSModulePath set, as in a PowerShell session or on GitHub runners, colcon sets up the build
+# environment with PowerShell, which leaves out the environment hooks of ament packages (PYTHONPATH
+# and AMENT_PREFIX_PATH) with ROS 2 Humble: the generators of ros2cs are then not found
+unset PSModulePath
 echo "Build started (Android ${ANDROID_ABI}, API level ${ANDROID_API_LEVEL})."
 if ! colcon --log-base "${LOG_BASE}" build \
 --base-paths . "${ANDROID_SRC}" \
