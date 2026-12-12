@@ -345,6 +345,39 @@ if(STANDALONE_BUILD)
         endif()
       endforeach()
 
+      # Libraries that the ones above need, from ROS 2 or from the system, are copied too, so that the
+      # standalone build runs without ROS 2 and without extra packages. Left out are those of every
+      # Linux system: the C and C++ runtimes, OpenSSL, zlib and libacl.
+      install(CODE [[
+        set(_standalone "${CMAKE_INSTALL_PREFIX}/standalone")
+        set(_search_path "${_standalone}")
+        string(REPLACE ":" ";" _prefixes "$ENV{AMENT_PREFIX_PATH}")
+        foreach(_prefix ${_prefixes})
+          string(APPEND _search_path ":${_prefix}/lib")
+        endforeach()
+        set(_system "^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libanl|libmvec|libstdc\\+\\+|libgcc_s|libatomic|libssl|libcrypto|libz|libacl)\\.so")
+        file(GLOB _libs LIST_DIRECTORIES false "${_standalone}/*.so*")
+        foreach(_lib ${_libs})
+          # ldd lists the libraries that a library needs, directly or not
+          execute_process(COMMAND ${CMAKE_COMMAND} -E env "LD_LIBRARY_PATH=${_search_path}" ldd "${_lib}"
+            OUTPUT_VARIABLE _ldd ERROR_QUIET)
+          string(REGEX MATCHALL "[^\n\t ]+ => [^\n\t ]+" _dependencies "${_ldd}")
+          foreach(_dependency ${_dependencies})
+            string(REGEX REPLACE " => .*" "" _name "${_dependency}")
+            string(REGEX REPLACE ".* => " "" _path "${_dependency}")
+            if(_name MATCHES "${_system}" OR EXISTS "${_standalone}/${_name}")
+              continue()
+            endif()
+            if(_path STREQUAL "not")
+              message(WARNING "Standalone: ${_name}, which ${_lib} needs, was not found")
+              continue()
+            endif()
+            message(STATUS "Standalone: adding ${_path}")
+            file(COPY_FILE "${_path}" "${_standalone}/${_name}")
+          endforeach()
+        endforeach()
+      ]])
+
       # rpath for each standalone lib must be updated so all the libs will see each other
       install(CODE 
         "execute_process(COMMAND find ${CMAKE_INSTALL_PREFIX}/standalone -name *.so -exec patchelf --set-rpath $ORIGIN:. {} \;)"
