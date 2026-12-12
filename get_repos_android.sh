@@ -18,4 +18,5 @@ if [ ! -f "${SCRIPT_DIR}/${REPOS_FILE}" ]; then
 fi
 
 echo "Detected ROS2 ${ROS_DISTRO}. Getting Android dependencies from '${REPOS_FILE}'"
+mkdir -p "${SCRIPT_DIR}/android/src"
 vcs import --recursive "${SCRIPT_DIR}/android/src" < "${SCRIPT_DIR}/${REPOS_FILE}"
