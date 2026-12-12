@@ -362,6 +362,10 @@ if(STANDALONE_BUILD)
           # ldd lists the libraries that a library needs, directly or not
           execute_process(COMMAND ${CMAKE_COMMAND} -E env "LD_LIBRARY_PATH=${_search_path}" ldd "${_lib}"
             OUTPUT_VARIABLE _ldd ERROR_QUIET)
+          # Python bindings of messages (*__rosidl_generator_py) are not used from C#
+          if(_ldd MATCHES "libpython")
+            continue()
+          endif()
           string(REGEX MATCHALL "[^\n\t ]+ => [^\n\t ]+" _dependencies "${_ldd}")
           foreach(_dependency ${_dependencies})
             string(REGEX REPLACE " => .*" "" _name "${_dependency}")
@@ -508,6 +512,10 @@ if(STANDALONE_BUILD)
         get_filename_component(_dll_name "${_dll}" NAME)
         execute_process(COMMAND "${_dumpbin}" /nologo /dependents "${_dll}"
           OUTPUT_VARIABLE _out ERROR_QUIET)
+        # Python bindings of messages (*__rosidl_generator_py) are not used from C#
+        if(_out MATCHES "\n    [Pp][Yy][Tt][Hh][Oo][Nn][0-9]*\\.[dD][lL][lL]")
+          continue()
+        endif()
         # The DLLs loaded with this one, not the delay-loaded ones
         string(FIND "${_out}" "delay load dependencies" _delay)
         if(NOT _delay EQUAL -1)
