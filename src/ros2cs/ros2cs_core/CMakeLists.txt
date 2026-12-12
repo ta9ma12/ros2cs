@@ -288,6 +288,9 @@ if(STANDALONE_BUILD)
       pkg_check_modules(${_library_name} QUIET ${_library_name})
       if (${${_library_name}_FOUND})
         list(APPEND REQ_STANDALONE_LIBS ${${_library_name}_LINK_LIBRARIES})
+      elseif("${_library_name}" IN_LIST optional_standalone_libs)
+        # A middleware that is not installed has nothing to deploy
+        message(WARNING "Could not find ${_library_name}, the standalone build will not include it")
       else()
         message(FATAL_ERROR "Could not find ${_library_name}")
       endif()
@@ -356,6 +359,16 @@ if(STANDALONE_BUILD)
       )
     endif()
   endmacro()
+
+  # Cyclone DDS (with iceoryx) is not part of every ROS 2 installation, e.g. of ROS 2 Jazzy desktop
+  set(optional_standalone_libs
+    CycloneDDS
+    rmw_cyclonedds_cpp
+    iceoryx_binding_c
+    iceoryx_posh
+    iceoryx_hoofs
+    iceoryx_utils
+  )
 
   set(ros2_standalone_libs
     rcl
