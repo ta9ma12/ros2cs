@@ -38,4 +38,5 @@ On Android, ros2cs loads its native libraries by file name (`GlobalVariables.abs
 ## Notes
 
 * `build_android.sh` patches `dotnet_cmake_module` (in `src/external`) to accept Android as a target system, see `android/patches`.
+* It also applies the fixes in `android/patches/<distro>` to the sources in `android/src`, e.g. for Humble a fix of Fast DDS 2.6 for the C++ library of the NDK (libc++), from Fast DDS 2.10.
 * Libraries are linked for 16 KB memory pages, which apps on Google Play have to support for Android 15 and later devices.

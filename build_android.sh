@@ -90,6 +90,24 @@ if ! git -C "${DOTNET_CMAKE_MODULE}" apply --reverse --check "${DOTNET_CMAKE_MOD
     fi
 fi
 
+# Fixes of the Android sources for the distribution: android/patches/<distro>/<repository>.patch is
+# applied to the repository android/src/<repository>, as in the .repos file
+PATCHES_DIR="${SCRIPT_DIR}/android/patches/${ROS_DISTRO}"
+if [ -d "${PATCHES_DIR}" ]; then
+    while IFS= read -r -d '' PATCH; do
+        REPO="${PATCH#"${PATCHES_DIR}/"}"
+        REPO="${ANDROID_SRC}/${REPO%.patch}"
+        if git -C "${REPO}" apply --reverse --check "${PATCH}" 2>/dev/null; then
+            continue
+        fi
+        if ! git -C "${REPO}" apply "${PATCH}"; then
+            echo "Could not apply '${PATCH}' to '${REPO}'. Run 'get_repos_android.sh' again."
+            exit 1
+        fi
+        echo "Applied '${PATCH}'."
+    done < <(find "${PATCHES_DIR}" -name "*.patch" -print0 | sort -z)
+fi
+
 # Packages ros2cs does not need on Android: linters, Python, tests, examples, and geometry2
 # packages except tf2_msgs (the others need ROS 2 client libraries or more dependencies).
 PKG_IGNORE="ament_lint_auto ament_lint_common ament_lint_cmake ament_flake8 ament_pep257 ament_copyright
