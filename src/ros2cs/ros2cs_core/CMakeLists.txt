@@ -464,15 +464,57 @@ if(STANDALONE_BUILD)
     endif()
     set(third_party_standalone_libs
       ${openssl_dlls}
-      msvcp140.dll
-      vcruntime140.dll
-      vcruntime140_1.dll
       tinyxml2.dll
     )
     foreach(third_party_lib ${third_party_standalone_libs})
       get_standalone_third_party_dependencies(${third_party_lib})
     endforeach()
+
+    # The Visual C++ runtime: the newest one at hand, as a DLL needs a runtime at least as new as the
+    # toolset that built it (std::mutex of the toolsets from 14.40 crashes with an older msvcp140.dll).
+    # ros2cs is built here, ROS 2 and the pixi (conda-forge) packages elsewhere, and the ROS 2 Jazzy
+    # binaries come with the runtime of Visual Studio 2019. The candidates: the redistributable of the
+    # toolset in use, the pixi or conda environment, where the search finds msvcp140.dll first, Windows.
+    file(TO_CMAKE_PATH "$ENV{VCToolsRedistDir}" _redist)
+    string(REGEX REPLACE "/$" "" _redist "${_redist}")
+    set(_vc_runtime_dirs "")
+    if(_redist)
+      file(GLOB _vc_runtime_dirs LIST_DIRECTORIES true "${_redist}/x64/Microsoft.VC*.CRT")
+    endif()
+    if(DEFINED ENV{CONDA_PREFIX})
+      file(TO_CMAKE_PATH "$ENV{CONDA_PREFIX}" _conda)
+      list(APPEND _vc_runtime_dirs "${_conda}" "${_conda}/Library/bin")
+    endif()
+    find_file(MSVCP140_PATH msvcp140.dll)
+    if(MSVCP140_PATH)
+      get_filename_component(_first_dir "${MSVCP140_PATH}" DIRECTORY)
+      list(APPEND _vc_runtime_dirs "${_first_dir}")
+    endif()
+    file(TO_CMAKE_PATH "$ENV{SystemRoot}/System32" _system32)
+    list(APPEND _vc_runtime_dirs "${_system32}")
+    set(vc_runtime_dir "")
+    set(_newest "0")
+    foreach(_dir ${_vc_runtime_dirs})
+      if(EXISTS "${_dir}/msvcp140.dll" AND EXISTS "${_dir}/vcruntime140.dll" AND EXISTS "${_dir}/vcruntime140_1.dll")
+        execute_process(COMMAND powershell -NoProfile -NonInteractive -Command
+          "$v = (Get-Item -LiteralPath '${_dir}/msvcp140.dll').VersionInfo; '{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart"
+          OUTPUT_VARIABLE _version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        message(STATUS "Standalone: Visual C++ runtime ${_version} in ${_dir}")
+        if(_version VERSION_GREATER _newest)
+          set(_newest "${_version}")
+          set(vc_runtime_dir "${_dir}")
+        endif()
+      endif()
+    endforeach()
+    if(NOT vc_runtime_dir)
+      message(FATAL_ERROR "Can't find the Visual C++ runtime (msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll)")
+    endif()
+    message(STATUS "Standalone: the Visual C++ runtime ${_newest} from ${vc_runtime_dir} goes with the DLLs")
+    foreach(_dll msvcp140.dll vcruntime140.dll vcruntime140_1.dll)
+      list(APPEND REQ_THIRD_PARTY_STANDALONE_LIBS "${vc_runtime_dir}/${_dll}")
+    endforeach()
     install_standalone_third_party()
+    install(CODE "set(_vc_runtime_dir \"${vc_runtime_dir}\")")
 
     # DLLs from outside ROS 2 that the ones above need are copied too, so that the standalone build
     # runs without them, e.g. spdlog and fmt from pixi (conda-forge), with which the ROS 2 binaries
@@ -528,11 +570,13 @@ if(STANDALONE_BUILD)
           if(_name MATCHES "^(api-ms-|ext-ms-)" OR EXISTS "${_standalone}/${_name}")
             continue()
           endif()
-          set(_search ${_dirs})
           if(_name MATCHES "${_vc_runtime}")
-            list(APPEND _search "${_windows}/system32")
+            # Of the same runtime as msvcp140.dll
+            set(_search "${_vc_runtime_dir}" ${_dirs} "${_windows}/system32")
           elseif(EXISTS "${_windows}/system32/${_name}")
             continue()
+          else()
+            set(_search ${_dirs})
           endif()
           set(_found "")
           foreach(_dir ${_search})
