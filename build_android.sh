@@ -113,6 +113,11 @@ EOF
 # pkg-config must only see libraries built for Android (libyaml_vendor looks up yaml-0.1 with it)
 export PKG_CONFIG_LIBDIR="${INSTALL_BASE}/lib/pkgconfig"
 
+# Fast DDS runs a test program at configuration (try_run) to find out whether std::shared_mutex lets
+# readers in while a writer waits, which cannot be done when cross-compiling. Its result with the
+# libc++ of the NDK is given: writers first, with which Fast DDS uses its own shared_mutex
+FASTDDS_TRY_RUN_RESULTS="-DSM_RUN_RESULT=0 -DSM_RUN_RESULT__TRYRUN_OUTPUT=PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP"
+
 # With PSModulePath set, as in a PowerShell session or on GitHub runners, colcon sets up the build
 # environment with PowerShell, which leaves out the environment hooks of ament packages (PYTHONPATH
 # and AMENT_PREFIX_PATH) with ROS 2 Humble: the generators of ros2cs are then not found
@@ -144,6 +149,7 @@ if ! colcon --log-base "${LOG_BASE}" build \
 -DCOMPILE_EXAMPLES=OFF \
 -DTRACETOOLS_DISABLED=ON \
 -DTRACETOOLS_STATUS_CHECKING_TOOL=OFF \
+${FASTDDS_TRY_RUN_RESULTS} \
 -Wno-deprecated \
 --no-warn-unused-cli; then
     exit 1
